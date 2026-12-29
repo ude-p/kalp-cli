@@ -22,14 +22,8 @@ type Client struct {
 	tokens     *TokenSource
 }
 
-type InitResponse struct {
-	Namespace string `json:"namespace"`
-}
-
 type KeyResponse struct {
-	Application string `json:"application"`
-	Namespace   string `json:"namespace"`
-	PublicKey   string `json:"publicKey"`
+	PublicKey string `json:"publicKey"`
 }
 
 type LogOptions struct {
@@ -61,23 +55,15 @@ func New(baseURL string, tokens *TokenSource) (*Client, error) {
 	}, nil
 }
 
-func (c *Client) Init(ctx context.Context, application, environment string) (InitResponse, error) {
+func (c *Client) Init(ctx context.Context, application, environment string) error {
 	path := fmt.Sprintf("/v1/applications/%s/environments/%s/init",
 		url.PathEscape(application), url.PathEscape(environment))
 	resp, err := c.do(ctx, http.MethodPost, path, nil)
 	if err != nil {
-		return InitResponse{}, err
+		return err
 	}
 	defer resp.Body.Close()
-
-	if err := checkResponse(resp); err != nil {
-		return InitResponse{}, err
-	}
-	var result InitResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return InitResponse{}, fmt.Errorf("decode init response: %w", err)
-	}
-	return result, nil
+	return checkResponse(resp)
 }
 
 func (c *Client) Key(ctx context.Context, application, environment string) (KeyResponse, error) {

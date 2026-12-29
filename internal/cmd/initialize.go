@@ -38,7 +38,7 @@ func ensureEnvironment(ctx context.Context, apiOpts *apiOptions, repoURL, enviro
 		if err != nil {
 			return err
 		}
-		if _, err := api.Init(ctx, app.Metadata.Name, app.Spec.Environment); err != nil {
+		if err := api.Init(ctx, app.Metadata.Name, app.Spec.Environment); err != nil {
 			return err
 		}
 	}

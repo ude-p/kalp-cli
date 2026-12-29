@@ -34,8 +34,6 @@ type TokenOptions struct {
 	Context                 string
 	ServiceAccountNamespace string
 	ServiceAccountName      string
-	TokenDuration           time.Duration
-	RefreshBefore           time.Duration
 }
 
 type tokenMode int
@@ -60,19 +58,9 @@ type TokenSource struct {
 }
 
 func NewTokenSource(opts TokenOptions) (*TokenSource, error) {
-	if opts.TokenDuration <= 0 {
-		opts.TokenDuration = defaultTokenDuration
-	}
-	if opts.RefreshBefore <= 0 {
-		opts.RefreshBefore = defaultRefreshBefore
-	}
-	if opts.RefreshBefore >= opts.TokenDuration {
-		opts.RefreshBefore = opts.TokenDuration / 2
-	}
-
 	source := &TokenSource{
 		opts:          opts,
-		refreshBefore: opts.RefreshBefore,
+		refreshBefore: defaultRefreshBefore,
 	}
 
 	if token := strings.TrimSpace(opts.Token); token != "" {
@@ -153,7 +141,7 @@ func (s *TokenSource) Token(ctx context.Context) (string, error) {
 }
 
 func (s *TokenSource) requestToken(ctx context.Context) error {
-	expirationSeconds := int64(s.opts.TokenDuration / time.Second)
+	expirationSeconds := int64(defaultTokenDuration / time.Second)
 	tokenRequest := &authenticationv1.TokenRequest{
 		Spec: authenticationv1.TokenRequestSpec{
 			ExpirationSeconds: &expirationSeconds,
@@ -174,7 +162,7 @@ func (s *TokenSource) requestToken(ctx context.Context) error {
 		expiresAt = jwtExpiry(result.Status.Token)
 	}
 	if expiresAt.IsZero() {
-		expiresAt = time.Now().Add(s.opts.TokenDuration)
+		expiresAt = time.Now().Add(defaultTokenDuration)
 	}
 	s.token = result.Status.Token
 	s.expiresAt = expiresAt
