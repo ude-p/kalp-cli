@@ -106,6 +106,25 @@ Flags:
 - `--since`: time range.
 - `--tail`: maximum number of lines.
 
+### mcp
+
+```sh
+kalp mcp
+```
+
+Starts an MCP server on stdio. Start it from the repository directory so `set_*` tools edit the correct `.kalp/kalp.yaml`.
+
+Tools:
+
+- `apply_application`: applies the `Application` resource to Kubernetes.
+- `set_workload`: updates workload fields in `.kalp/kalp.yaml`.
+- `set_volume`: updates a volume in `.kalp/kalp.yaml`.
+- `set_config`: updates a config group in `.kalp/kalp.yaml`.
+
+The `set_*` tools accept `override` to update an environment override and `environment` to select the environment.
+
+MCP does not expose SOPS secrets commands. Edit secrets manually with `kalp sops edit`.
+
 ## Security notes
 
 - Do not pass secret values as command arguments. They stay in shell history.
