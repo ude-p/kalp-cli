@@ -53,6 +53,10 @@ wait_for_cluster() {
 	fail "cluster did not become ready"
 }
 
+if [ "$(id -u)" -eq 0 ]; then
+	fail "run this script as the normal user, not with sudo"
+fi
+
 mkdir -p "$BIN_DIR"
 export PATH="$BIN_DIR:$PATH"
 
@@ -68,7 +72,7 @@ for _ in $(seq 1 60); do
 done
 docker info >/dev/null 2>&1 || fail "Docker daemon did not start"
 
-if ! command -v k3d >/dev/null 2>&1; then
+if [ ! -x "$BIN_DIR/k3d" ]; then
 	k3d_version="${K3D_VERSION:-$(curl -fsSL https://api.github.com/repos/k3d-io/k3d/releases/latest | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p' | head -n 1)}"
 	[ -n "$k3d_version" ] || fail "could not determine k3d version"
 	log "installing k3d ${k3d_version}"
@@ -76,9 +80,12 @@ if ! command -v k3d >/dev/null 2>&1; then
 	chmod +x "$BIN_DIR/k3d"
 fi
 
-if ! command -v flux >/dev/null 2>&1; then
-	log "installing Flux CLI"
-	curl -fsSL https://fluxcd.io/install.sh | sudo bash
+if [ ! -x "$BIN_DIR/flux" ]; then
+	flux_version="${FLUX_VERSION:-$(curl -fsSL https://api.github.com/repos/fluxcd/flux2/releases/latest | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p' | head -n 1)}"
+	[ -n "$flux_version" ] || fail "could not determine Flux version"
+	log "installing Flux CLI ${flux_version}"
+	curl -fsSL "https://github.com/fluxcd/flux2/releases/download/${flux_version}/flux_${flux_version#v}_linux_amd64.tar.gz" | tar -xz -C "$BIN_DIR" flux
+	chmod +x "$BIN_DIR/flux"
 fi
 
 if k3d cluster list | awk 'NR > 1 { print $1 }' | grep -qx "$CLUSTER_NAME"; then
@@ -92,7 +99,7 @@ fi
 wait_for_cluster
 
 log "installing Flux controllers"
-flux install --components=source-controller,kustomize-controller
+"$BIN_DIR/flux" install --components=source-controller,kustomize-controller
 kubectl -n "$FLUX_NAMESPACE" wait \
 	--for=condition=Available \
 	deployment/source-controller deployment/kustomize-controller \
