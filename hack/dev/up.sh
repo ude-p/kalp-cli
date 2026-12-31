@@ -91,9 +91,10 @@ cleanup_cid() {
 }
 trap cleanup_cid EXIT
 
-rm -rf "$STATE_DIR/crds"
-mkdir -p "$STATE_DIR/crds"
+rm -rf "$STATE_DIR/crds" "$STATE_DIR/logging"
+mkdir -p "$STATE_DIR/crds" "$STATE_DIR/logging"
 docker cp "$cid:/etc/kalp/crds/." "$STATE_DIR/crds/"
+docker cp "$cid:/etc/kalp/logging/." "$STATE_DIR/logging/"
 docker rm "$cid" >/dev/null
 cid=""
 
@@ -137,6 +138,14 @@ spec:
 EOF
 kubectl -n "$KALP_NAMESPACE" rollout restart deployment/kalp-controller >/dev/null
 kubectl -n "$KALP_NAMESPACE" rollout status deployment/kalp-controller --timeout=180s
+
+log "installing logging stack"
+kubectl apply -f "$STATE_DIR/logging/namespace.yaml"
+sed 's/storageClassName: longhorn/storageClassName: local-path/' \
+	"$STATE_DIR/logging/loki.yaml" | kubectl apply -f -
+kubectl apply -f "$STATE_DIR/logging/fluent-bit.yaml"
+kubectl -n logging rollout status statefulset/loki --timeout=240s
+kubectl -n logging rollout status daemonset/fluent-bit --timeout=240s
 
 log "building Kalp CLI"
 (cd "$ROOT_DIR" && go build -o "$BIN_DIR/kalp" ./cmd/kalp)
