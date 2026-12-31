@@ -7,6 +7,8 @@ BIN_DIR="$STATE_DIR/bin"
 CLUSTER_NAME="kalp-dev"
 FLUX_NAMESPACE="flux-system"
 KALP_NAMESPACE="kalp-system"
+K3D_VERSION="${K3D_VERSION:-v5.9.0}"
+FLUX_VERSION="${FLUX_VERSION:-v2.10.2}"
 
 log() {
 	printf '[kalp-dev] %s\n' "$*"
@@ -73,18 +75,14 @@ done
 docker info >/dev/null 2>&1 || fail "Docker daemon did not start"
 
 if [ ! -x "$BIN_DIR/k3d" ]; then
-	k3d_version="${K3D_VERSION:-$(curl -fsSL https://api.github.com/repos/k3d-io/k3d/releases/latest | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p' | head -n 1)}"
-	[ -n "$k3d_version" ] || fail "could not determine k3d version"
-	log "installing k3d ${k3d_version}"
-	curl -fsSL "https://github.com/k3d-io/k3d/releases/download/${k3d_version}/k3d-linux-amd64" -o "$BIN_DIR/k3d"
+	log "installing k3d ${K3D_VERSION}"
+	curl -fsSL "https://github.com/k3d-io/k3d/releases/download/${K3D_VERSION}/k3d-linux-amd64" -o "$BIN_DIR/k3d"
 	chmod +x "$BIN_DIR/k3d"
 fi
 
 if [ ! -x "$BIN_DIR/flux" ]; then
-	flux_version="${FLUX_VERSION:-$(curl -fsSL https://api.github.com/repos/fluxcd/flux2/releases/latest | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p' | head -n 1)}"
-	[ -n "$flux_version" ] || fail "could not determine Flux version"
-	log "installing Flux CLI ${flux_version}"
-	curl -fsSL "https://github.com/fluxcd/flux2/releases/download/${flux_version}/flux_${flux_version#v}_linux_amd64.tar.gz" | tar -xz -C "$BIN_DIR" flux
+	log "installing Flux CLI ${FLUX_VERSION}"
+	curl -fsSL "https://github.com/fluxcd/flux2/releases/download/${FLUX_VERSION}/flux_${FLUX_VERSION#v}_linux_amd64.tar.gz" | tar -xz -C "$BIN_DIR" flux
 	chmod +x "$BIN_DIR/flux"
 fi
 
