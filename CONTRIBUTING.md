@@ -35,8 +35,6 @@ bash hack/dev/up.sh
 
 The script starts k3d, installs Flux and the Kalp CRDs, runs the controller, forwards the Kalp API on port 8090, and builds the CLI. It loads the environment from `~/.kalp-dev/env`.
 
-The controller image tag is in `hack/dev/controller.version`. Update the tag when you need a new controller build.
-
 To recreate the cluster and local state, run:
 
 ```sh

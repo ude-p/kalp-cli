@@ -103,9 +103,7 @@ kubectl -n "$FLUX_NAMESPACE" wait \
 	deployment/source-controller deployment/kustomize-controller \
 	--timeout=180s
 
-controller_version="$(tr -d '[:space:]' < "$ROOT_DIR/hack/dev/controller.version")"
-[ -n "$controller_version" ] || fail "hack/dev/controller.version is empty"
-controller_image="ghcr.io/ude-p/kalp-controller:${controller_version}"
+controller_image="ghcr.io/ude-p/kalp-controller:latest"
 
 log "pulling ${controller_image}"
 docker pull "$controller_image"

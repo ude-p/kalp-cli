@@ -34,7 +34,7 @@ The goal is a test environment where a developer can open the CLI repository in 
 
 ### Development
 
-- Controller dev image workflow that publishes `ghcr.io/ude-p/kalp-controller`.
+- Controller image workflow that publishes `ghcr.io/ude-p/kalp-controller:latest`.
 - Dev image contains the controller binary and CRDs.
 - `APP_ENV=dev` uses the `local-path` storage class for generated PVCs.
 - Codespaces devcontainer and `hack/dev/up.sh` and `hack/dev/reset.sh`.
