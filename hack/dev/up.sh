@@ -71,7 +71,7 @@ fi
 wait_for_cluster
 
 log "installing Flux controllers"
-"$BIN_DIR/flux" install --components=source-controller,kustomize-controller
+"$BIN_DIR/flux" install --components=source-controller,kustomize-controller --network-policy=false
 kubectl -n "$FLUX_NAMESPACE" wait \
 	--for=condition=Available \
 	deployment/source-controller deployment/kustomize-controller \
