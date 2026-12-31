@@ -1,0 +1,19 @@
+{
+	"name": "Kalp dev",
+	"image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+	"features": {
+		"ghcr.io/devcontainers/features/go:1": {
+			"version": "1.27.5",
+			"installGoTools": false
+		},
+		"ghcr.io/devcontainers/features/docker-in-docker:4": {},
+		"ghcr.io/devcontainers/features/kubectl-helm-minikube:1": {
+			"minikube": "none"
+		}
+	},
+	"runArgs": ["--init", "--privileged"],
+	"hostRequirements": {
+		"cpus": 4
+	},
+	"postCreateCommand": "bash hack/dev/up.sh"
+}

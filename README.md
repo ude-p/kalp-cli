@@ -1,13 +1,17 @@
 # Kalp CLI
 
-Kalp CLI manages Kalp applications from a repository directory. It edits `.kalp/kalp.yaml`, applies the `Application` resource to Kubernetes, manages encrypted secrets, and reads application logs from the Kalp API.
+Kalp is an open source, self-hosted application platform for Kubernetes. You describe an application in a `.kalp` directory in a Git repository. Kalp watches the repository, builds container images when needed, applies the Kubernetes resources, decrypts SOPS secrets, removes stale resources, and repairs drift.
+
+Kalp CLI manages an application from its repository directory. The CLI edits `.kalp/kalp.yaml`, applies the `Application` resource to Kubernetes, manages encrypted secrets, reads logs from the Kalp API, and serves MCP tools for agents.
+
+The CLI is in early development. See [ROADMAP.md](ROADMAP.md) for the current status.
 
 ## Requirements
 
 - Go 1.27.5 to build from source.
 - A kubeconfig with access to the target cluster.
 - A Kalp API URL for namespace initialization, SOPS keys, and logs.
-- `EDITOR` set for `kalp sops edit`.
+- An editor configured in `$EDITOR` for `kalp sops edit`.
 
 ## Build
 
@@ -16,6 +20,24 @@ go build -o bin/kalp ./cmd/kalp
 ```
 
 The binary is written to `bin/kalp`.
+
+## Development environment
+
+Use the Codespaces devcontainer or run the development script:
+
+```sh
+bash hack/dev/up.sh
+```
+
+The script starts k3d, installs Flux and the Kalp CRDs, runs the controller in the cluster, forwards the Kalp API on port 8090, and builds the CLI. It writes the CLI environment to `~/.kalp-dev/env`.
+
+Run the script again after you change the controller image tag in `hack/dev/controller.version`. Use the reset script to recreate the cluster:
+
+```sh
+bash hack/dev/reset.sh
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow and [docs/architecture.md](docs/architecture.md) for the controller design.
 
 ## Configuration
 
@@ -30,7 +52,7 @@ Global flags apply to every command:
 
 Prefer `KALP_TOKEN` over `--token`. A token passed as a flag is visible in shell history and the process list.
 
-The CLI uses kubeconfig and cloud exec plugins for Kubernetes access. For Kalp API calls it requests short-lived ServiceAccount tokens. The CLI creates a `kalp` ServiceAccount in the application namespace when it initializes the environment.
+The CLI uses kubeconfig and cloud exec plugins for Kubernetes access. For Kalp API calls, it requests short-lived ServiceAccount tokens. The CLI creates a `kalp` ServiceAccount in the application namespace when it initializes the environment.
 
 ## Commands
 
@@ -48,8 +70,8 @@ kalp apply \
 
 1. Derives the application name from the repository URL.
 2. Defaults the environment to `default`.
-3. Ensures the `<application>-<environment>` namespace exists.
-4. Ensures the `kalp` ServiceAccount exists in the namespace.
+3. Makes sure that the `<application>-<environment>` namespace exists.
+4. Makes sure that the `kalp` ServiceAccount exists in the namespace.
 5. Applies the `Application` resource to Kubernetes.
 
 ### set
@@ -64,7 +86,7 @@ kalp set config --name app --value LOG_LEVEL=info
 kalp set override workload --environment production --name api --replicas 3
 ```
 
-Before saving, the command ensures the environment namespace and ServiceAccount exist.
+Before saving, the command makes sure that the environment namespace and ServiceAccount exist.
 
 ### sops key
 
@@ -77,7 +99,7 @@ Prints the public age key for the application. Use this key to encrypt `.kalp/se
 ### sops edit
 
 ```sh
-EDITOR=vim kalp sops edit
+kalp sops edit
 ```
 
 `edit` does the following:
@@ -112,18 +134,18 @@ Flags:
 kalp mcp
 ```
 
-Starts an MCP server on stdio. Start it from the repository directory so `set_*` tools edit the correct `.kalp/kalp.yaml`.
+Starts an MCP server on stdio. Start it from the repository directory so the `set_*` tools edit the correct `.kalp/kalp.yaml`.
 
 Tools:
 
 - `apply_application`: applies the `Application` resource to Kubernetes.
 - `set_workload`: updates workload fields in `.kalp/kalp.yaml`.
 - `set_volume`: updates a volume in `.kalp/kalp.yaml`.
-- `set_config`: updates a config group in `.kalp/kalp.yaml`.
+- `set_config`: updates a configuration group in `.kalp/kalp.yaml`.
 
 The `set_*` tools accept `override` to update an environment override and `environment` to select the environment.
 
-MCP does not expose SOPS secrets commands. Edit secrets manually with `kalp sops edit`.
+MCP does not expose SOPS secret commands. Edit secrets manually with `kalp sops edit`.
 
 ## Security notes
 
@@ -131,3 +153,10 @@ MCP does not expose SOPS secrets commands. Edit secrets manually with `kalp sops
 - Use `kalp sops edit` for encrypted secrets.
 - Keep `KALP_TOKEN` and kubeconfig credentials out of source control.
 - Grant RBAC to the `kalp` ServiceAccount for the API actions your workflow needs.
+
+## Related files
+
+- [ROADMAP.md](ROADMAP.md): implemented, planned, and incomplete features.
+- [CHANGELOG.md](CHANGELOG.md): project changes.
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute.
+- [docs/architecture.md](docs/architecture.md): how Kalp and the controller work.
