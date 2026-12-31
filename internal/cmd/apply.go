@@ -22,7 +22,7 @@ var applicationResource = schema.GroupVersionResource{
 	Resource: "applications",
 }
 
-func newApplyCommand(apiOpts *apiOptions) *cobra.Command {
+func newApplyCommand(kubeOpts *kubeOptions) *cobra.Command {
 	var opts application.Options
 
 	cmd := &cobra.Command{
@@ -30,7 +30,7 @@ func newApplyCommand(apiOpts *apiOptions) *cobra.Command {
 		Short: "Apply the Application resource to Kubernetes",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			app, err := applyApplication(cmd.Context(), apiOpts, opts)
+			app, err := applyApplication(cmd.Context(), kubeOpts, opts)
 			if err != nil {
 				return err
 			}
@@ -49,7 +49,7 @@ func newApplyCommand(apiOpts *apiOptions) *cobra.Command {
 	return cmd
 }
 
-func applyApplication(ctx context.Context, apiOpts *apiOptions, opts application.Options) (application.Application, error) {
+func applyApplication(ctx context.Context, kubeOpts *kubeOptions, opts application.Options) (application.Application, error) {
 	environment := strings.TrimSpace(opts.Environment)
 	if environment == "" {
 		environment = "default"
@@ -70,11 +70,11 @@ func applyApplication(ctx context.Context, apiOpts *apiOptions, opts application
 	if err != nil {
 		return application.Application{}, err
 	}
-	if err := ensureEnvironment(ctx, apiOpts, opts.RepositoryURL, environment); err != nil {
+	if _, err := ensureApplicationKey(ctx, kubeOpts, app); err != nil {
 		return application.Application{}, err
 	}
 
-	kube, err := apiclient.DynamicClient(apiOpts.kubeconfig, apiOpts.context)
+	kube, err := apiclient.DynamicClient(kubeOpts.kubeconfig, kubeOpts.context)
 	if err != nil {
 		return application.Application{}, err
 	}

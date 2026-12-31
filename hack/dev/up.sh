@@ -19,32 +19,6 @@ fail() {
 	exit 1
 }
 
-stop_process() {
-	local pidfile="$1"
-	if [ ! -f "$pidfile" ]; then
-		return
-	fi
-	local pid
-	pid="$(cat "$pidfile")"
-	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-		kill "$pid" 2>/dev/null || true
-	fi
-	rm -f "$pidfile"
-}
-
-wait_for_port() {
-	local port="$1"
-	local name="$2"
-	for _ in $(seq 1 60); do
-		if (exec 3<>"/dev/tcp/127.0.0.1/${port}") 2>/dev/null; then
-			exec 3>&-
-			return 0
-		fi
-		sleep 1
-	done
-	fail "timed out waiting for ${name} on port ${port}"
-}
-
 wait_for_cluster() {
 	for _ in $(seq 1 60); do
 		if kubectl cluster-info >/dev/null 2>&1; then
@@ -125,7 +99,7 @@ cid=""
 
 log "installing Kalp CRDs"
 kubectl apply -f "$STATE_DIR/crds"
-kubectl wait --for=condition=Established crd/applications.kalp.io crd/builds.kalp.io --timeout=60s
+kubectl wait --for=condition=Established crd/applications.kalp.io crd/applicationkeys.kalp.io crd/builds.kalp.io --timeout=60s
 
 log "deploying controller"
 kubectl create namespace "$KALP_NAMESPACE" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
@@ -160,38 +134,15 @@ spec:
           env:
             - name: APP_ENV
               value: dev
-          ports:
-            - name: api
-              containerPort: 8090
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: kalp-controller
-  namespace: ${KALP_NAMESPACE}
-spec:
-  selector:
-    app.kubernetes.io/name: kalp-controller
-  ports:
-    - name: api
-      port: 8090
-      targetPort: api
 EOF
 kubectl -n "$KALP_NAMESPACE" rollout restart deployment/kalp-controller >/dev/null
 kubectl -n "$KALP_NAMESPACE" rollout status deployment/kalp-controller --timeout=180s
-
-log "starting API port-forward"
-stop_process "$STATE_DIR/port-forward.pid"
-kubectl -n "$KALP_NAMESPACE" port-forward svc/kalp-controller 8090:8090 > "$STATE_DIR/port-forward.log" 2>&1 &
-echo $! > "$STATE_DIR/port-forward.pid"
-wait_for_port 8090 "Kalp API"
 
 log "building Kalp CLI"
 (cd "$ROOT_DIR" && go build -o "$BIN_DIR/kalp" ./cmd/kalp)
 
 cat > "$STATE_DIR/env" <<EOF
 export PATH="${BIN_DIR}:\$PATH"
-export KALP_URL="http://127.0.0.1:8090"
 EOF
 chmod 600 "$STATE_DIR/env"
 
@@ -206,5 +157,4 @@ done
 
 log "dev environment is ready"
 log "KUBECONFIG: ${HOME}/.kube/config"
-log "KALP_URL: http://127.0.0.1:8090"
 log "environment loaded from ${STATE_DIR}/env"

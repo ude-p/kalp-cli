@@ -3,7 +3,7 @@ package cmd
 import "github.com/spf13/cobra"
 
 func Execute() error {
-	opts := &apiOptions{}
+	opts := &kubeOptions{}
 
 	root := &cobra.Command{
 		Use:          "kalp",

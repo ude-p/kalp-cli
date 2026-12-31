@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ude-p/kalp-cli/internal/application"
 	"github.com/ude-p/kalp-cli/internal/project"
 )
 
@@ -30,7 +31,7 @@ type workloadOptions struct {
 }
 
 type setOptions struct {
-	api         *apiOptions
+	kube        *kubeOptions
 	environment string
 }
 
@@ -39,12 +40,20 @@ func (o *setOptions) ensure(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return ensureEnvironment(ctx, o.api, url, o.environment)
+	app, err := application.New(application.Options{
+		RepositoryURL: url,
+		Environment:   o.environment,
+	})
+	if err != nil {
+		return err
+	}
+	_, err = ensureApplicationKey(ctx, o.kube, app)
+	return err
 }
 
-func newSetCommand(apiOpts *apiOptions) *cobra.Command {
+func newSetCommand(kubeOpts *kubeOptions) *cobra.Command {
 	opts := &workloadOptions{}
-	setOpts := &setOptions{api: apiOpts}
+	setOpts := &setOptions{kube: kubeOpts}
 
 	cmd := &cobra.Command{
 		Use:   "set <workload>",

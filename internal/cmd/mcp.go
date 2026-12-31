@@ -58,7 +58,7 @@ type configToolArgs struct {
 	Values      map[string]string `json:"values" jsonschema:"config key-value pairs to merge"`
 }
 
-func newMCPCommand(apiOpts *apiOptions) *cobra.Command {
+func newMCPCommand(kubeOpts *kubeOptions) *cobra.Command {
 	return &cobra.Command{
 		Use:   "mcp",
 		Short: "Run the Kalp MCP server on stdio",
@@ -68,18 +68,18 @@ func newMCPCommand(apiOpts *apiOptions) *cobra.Command {
 				Name:    "kalp",
 				Version: "0.1.0",
 			}, nil)
-			registerMCPTools(server, apiOpts)
+			registerMCPTools(server, kubeOpts)
 			return server.Run(cmd.Context(), &mcp.StdioTransport{})
 		},
 	}
 }
 
-func registerMCPTools(server *mcp.Server, apiOpts *apiOptions) {
+func registerMCPTools(server *mcp.Server, kubeOpts *kubeOptions) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "apply_application",
-		Description: "Apply a Kalp Application resource to Kubernetes. Ensures the environment namespace and service account exist.",
+		Description: "Apply a Kalp Application resource to Kubernetes. Ensures the ApplicationKey and namespace exist.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args applyToolArgs) (*mcp.CallToolResult, any, error) {
-		app, err := applyApplication(ctx, apiOpts, application.Options{
+		app, err := applyApplication(ctx, kubeOpts, application.Options{
 			RepositoryURL: args.URL,
 			Branch:        args.Branch,
 			SecretRef:     args.SecretRef,
@@ -121,7 +121,7 @@ func registerMCPTools(server *mcp.Server, apiOpts *apiOptions) {
 			}
 		}
 
-		setOpts := &setOptions{api: apiOpts, environment: environment}
+		setOpts := &setOptions{kube: kubeOpts, environment: environment}
 		if err := updateWorkload(ctx, setOpts, args.Name, patch, args.Override); err != nil {
 			return nil, nil, err
 		}
@@ -136,7 +136,7 @@ func registerMCPTools(server *mcp.Server, apiOpts *apiOptions) {
 		Description: "Set a volume in .kalp/kalp.yaml. Set override to true to update an environment override.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args volumeToolArgs) (*mcp.CallToolResult, any, error) {
 		environment := defaultEnvironment(args.Environment)
-		setOpts := &setOptions{api: apiOpts, environment: environment}
+		setOpts := &setOptions{kube: kubeOpts, environment: environment}
 		if err := updateVolume(ctx, setOpts, args.Name, args.Size, args.Override); err != nil {
 			return nil, nil, err
 		}
@@ -151,7 +151,7 @@ func registerMCPTools(server *mcp.Server, apiOpts *apiOptions) {
 		Description: "Set configuration values in .kalp/kalp.yaml. Set override to true to update an environment override.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args configToolArgs) (*mcp.CallToolResult, any, error) {
 		environment := defaultEnvironment(args.Environment)
-		setOpts := &setOptions{api: apiOpts, environment: environment}
+		setOpts := &setOptions{kube: kubeOpts, environment: environment}
 		if err := updateConfig(ctx, setOpts, args.Name, args.Values, args.Override); err != nil {
 			return nil, nil, err
 		}

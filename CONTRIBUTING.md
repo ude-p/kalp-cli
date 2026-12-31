@@ -33,7 +33,7 @@ You can open the repository in GitHub Codespaces or run the setup script in a lo
 bash hack/dev/up.sh
 ```
 
-The script starts k3d, installs Flux and the Kalp CRDs, runs the controller, forwards the Kalp API on port 8090, and builds the CLI. It loads the environment from `~/.kalp-dev/env`.
+The script starts k3d, installs Flux and the Kalp CRDs, runs the controller, and builds the CLI. It loads the environment from `~/.kalp-dev/env`.
 
 To recreate the cluster and local state, run:
 
@@ -64,7 +64,7 @@ Use a short imperative title. Add a body when the change needs an explanation.
 Examples:
 
 - `Add logs command`
-- `Fix ServiceAccount token refresh`
+- `Fix ApplicationKey status handling`
 
 ## Issues
 

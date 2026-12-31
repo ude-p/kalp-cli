@@ -2,7 +2,7 @@
 
 Kalp is an open source, self-hosted application platform for Kubernetes. You describe an application in a `.kalp` directory in a Git repository. Kalp watches the repository, builds container images when needed, applies the Kubernetes resources, decrypts SOPS secrets, removes stale resources, and repairs drift.
 
-Kalp CLI manages an application from its repository directory. The CLI edits `.kalp/kalp.yaml`, applies the `Application` resource to Kubernetes, manages encrypted secrets, reads logs from the Kalp API, and serves MCP tools for agents.
+Kalp CLI manages an application from its repository directory. The CLI edits `.kalp/kalp.yaml`, manages `ApplicationKey` and `Application` resources, handles encrypted secrets locally, reads logs from Loki through the Kubernetes API, and serves MCP tools for agents.
 
 The CLI is in early development. See [ROADMAP.md](ROADMAP.md) for the current status.
 
@@ -10,8 +10,8 @@ The CLI is in early development. See [ROADMAP.md](ROADMAP.md) for the current st
 
 - Go 1.27.5 to build from source.
 - A kubeconfig with access to the target cluster.
-- A Kalp API URL for namespace initialization, SOPS keys, and logs.
 - An editor configured in `$EDITOR` for `kalp sops edit`.
+- Fluent Bit and Loki in the `logging` namespace for `kalp logs`.
 
 ## Build
 
@@ -29,7 +29,7 @@ Use the Codespaces devcontainer or run the development script:
 bash hack/dev/up.sh
 ```
 
-The script starts k3d, installs Flux and the Kalp CRDs, runs the controller in the cluster, forwards the Kalp API on port 8090, and builds the CLI. It writes the CLI environment to `~/.kalp-dev/env`.
+The script starts k3d, installs Flux and the Kalp CRDs, runs the controller in the cluster, and builds the CLI. It writes the CLI environment to `~/.kalp-dev/env`.
 
 Run the script again to pull the latest controller image. Use the reset script to recreate the cluster:
 
@@ -43,16 +43,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow and [docs/a
 
 Global flags apply to every command:
 
-| Flag | Environment | Meaning |
-| --- | --- | --- |
-| `--server` | `KALP_URL` | Kalp API base URL. |
-| `--token` | `KALP_TOKEN` | Explicit bearer token. |
-| `--kubeconfig` | | Path to kubeconfig. |
-| `--context` | | Kubeconfig context. |
+| Flag | Meaning |
+| --- | --- |
+| `--kubeconfig` | Path to kubeconfig. |
+| `--context` | Kubeconfig context. |
 
-Prefer `KALP_TOKEN` over `--token`. A token passed as a flag is visible in shell history and the process list.
-
-The CLI uses kubeconfig and cloud exec plugins for Kubernetes access. For Kalp API calls, it requests short-lived ServiceAccount tokens. The CLI creates a `kalp` ServiceAccount in the application namespace when it initializes the environment.
+The CLI uses kubeconfig for all Kubernetes access. It does not require a Kalp API URL or token.
 
 ## Commands
 
@@ -70,9 +66,8 @@ kalp apply \
 
 1. Derives the application name from the repository URL.
 2. Defaults the environment to `default`.
-3. Makes sure that the `<application>-<environment>` namespace exists.
-4. Makes sure that the `kalp` ServiceAccount exists in the namespace.
-5. Applies the `Application` resource to Kubernetes.
+3. Creates or updates the `ApplicationKey` request and waits for it to become ready.
+4. Applies the `Application` resource to Kubernetes.
 
 ### set
 
@@ -86,7 +81,7 @@ kalp set config --name app --value LOG_LEVEL=info
 kalp set override workload --environment production --name api --replicas 3
 ```
 
-Before saving, the command makes sure that the environment namespace and ServiceAccount exist.
+Before saving, the command makes sure that the `ApplicationKey` resource exists.
 
 ### sops key
 
@@ -94,7 +89,7 @@ Before saving, the command makes sure that the environment namespace and Service
 kalp sops key
 ```
 
-Prints the public age key for the application. Use this key to encrypt `.kalp/secrets.enc.yaml`.
+Creates or reads the `ApplicationKey` resource and prints the public age key from its status. Use this key to encrypt `.kalp/secrets.enc.yaml`.
 
 ### sops edit
 
@@ -104,11 +99,12 @@ kalp sops edit
 
 `edit` does the following:
 
-1. Decrypts `.kalp/secrets.enc.yaml` through the Kalp decrypt API.
-2. Writes plaintext to a temporary file with restricted permissions.
-3. Opens the file in `$EDITOR`.
-4. Encrypts the edited YAML with SOPS and the application public key.
-5. Writes `.kalp/secrets.enc.yaml` and removes the temporary file.
+1. Reads the application key Secret with kubeconfig.
+2. Decrypts `.kalp/secrets.enc.yaml` locally.
+3. Writes plaintext to a temporary file with restricted permissions.
+4. Opens the file in `$EDITOR`.
+5. Encrypts the edited YAML locally with SOPS and the application public key.
+6. Writes `.kalp/secrets.enc.yaml` and removes the temporary file.
 
 If the file does not exist, editing starts with an empty file.
 
@@ -119,6 +115,8 @@ kalp logs <namespace> <application>
 kalp logs <namespace> <application> --component build --build latest
 kalp logs <namespace> <application> --component workload --workload api --since 1h --tail 200
 ```
+
+The command queries Loki through the Kubernetes API service proxy. It needs access to `services/proxy` in the `logging` namespace and the Fluent Bit and Loki logging stack.
 
 Flags:
 
@@ -151,8 +149,8 @@ MCP does not expose SOPS secret commands. Edit secrets manually with `kalp sops 
 
 - Do not pass secret values as command arguments. They stay in shell history.
 - Use `kalp sops edit` for encrypted secrets.
-- Keep `KALP_TOKEN` and kubeconfig credentials out of source control.
-- Grant RBAC to the `kalp` ServiceAccount for the API actions your workflow needs.
+- Keep kubeconfig credentials and private key Secrets out of source control.
+- Grant RBAC for `ApplicationKey`, `Application`, key Secrets, logs, and the other resources a workflow needs.
 
 ## Related files
 

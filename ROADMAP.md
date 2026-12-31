@@ -14,11 +14,12 @@ The goal is a test environment where a developer can open the CLI repository in 
 - `kalp set` edits workloads, volumes, configuration groups, and environment overrides in `.kalp/kalp.yaml`.
 - `kalp sops key` prints the application public key.
 - `kalp sops edit` decrypts, edits, and re-encrypts `.kalp/secrets.enc.yaml`.
-- `kalp logs` reads workload and build logs from the Kalp API.
+- `kalp logs` reads workload and build logs from Loki through the Kubernetes API service proxy.
 - `kalp mcp` serves MCP tools over stdio: `apply_application`, `set_workload`, `set_volume`, and `set_config`.
-- The CLI creates the application namespace and `kalp` ServiceAccount when it initializes an environment.
-- The CLI requests short-lived ServiceAccount tokens for Kalp API calls.
-- The CLI uses kubeconfig for Kubernetes access.
+- The CLI creates `ApplicationKey` and `Application` resources with kubeconfig.
+- `kalp sops key` reads the public key from `ApplicationKey` status.
+- `kalp sops edit` reads the key Secret with kubeconfig and encrypts and decrypts locally.
+- The CLI uses kubeconfig for all Kubernetes access.
 
 ### Controller
 
@@ -30,7 +31,8 @@ The goal is a test environment where a developer can open the CLI repository in 
 - Stale resource pruning and drift detection and repair.
 - SOPS secret decryption into Kubernetes Secrets.
 - Raw manifest reconciliation through Flux `Kustomization`.
-- Kalp API endpoints for namespace initialization, application keys, secret decryption, and logs.
+- Cluster-scoped `ApplicationKey` controller that creates the namespace and age key pair.
+- Application controller without an HTTP API server.
 
 ### Development
 

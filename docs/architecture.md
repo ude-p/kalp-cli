@@ -9,11 +9,11 @@ The CLI and the controller have separate jobs:
 
 ## Components
 
-Kalp runs one manager process with three parts:
+Kalp runs one manager process with three controllers:
 
 - The Application controller manages the `Application` lifecycle.
 - The Build controller manages `Build` resources and build Jobs.
-- The Kalp API server provides namespace initialization, application keys, secret decryption, and logs.
+- The ApplicationKey controller creates application namespaces and age key pairs.
 
 Flux provides Git artifacts and reconciles raw manifests.
 
@@ -27,7 +27,11 @@ Git repository
               -> registry image
            -> workload apply (server-side apply, prune, drift)
         -> Flux Kustomization (raw manifests)
-     -> Kalp API server (init, key, decrypt, logs)
+
+ApplicationKey
+  -> ApplicationKey controller
+     -> namespace
+     -> age key Secret
 ```
 
 ## Application resource
@@ -130,18 +134,35 @@ Kalp uses one age key pair for each Application. The keys live in the Secret `<a
 
 `.kalp/secrets.enc.yaml` is SOPS-encrypted YAML with one key group and an age master key that matches the Application private key. During reconciliation, Kalp decrypts the file, checks the integrity code, and creates one Kubernetes Secret per top-level group. Each Secret is named `<application>-<group>`.
 
-Encryption happens on the client. The API only decrypts. Use `kalp sops key` to get the public key and `kalp sops edit` to edit secrets.
+Encryption and decryption happen on the client. Use `kalp sops key` to get the public key and `kalp sops edit` to edit secrets.
 
-## API server
+## ApplicationKey
 
-The Kalp API server listens on `:8090` and runs in every manager replica. Every request needs a Kubernetes bearer token. The API uses `TokenReview` to authenticate the caller and `SubjectAccessReview` to authorize the action.
+`ApplicationKey` is a cluster-scoped request for an application namespace and key pair.
 
-| Endpoint | Purpose |
-| --- | --- |
-| `POST /v1/applications/{application}/environments/{environment}/init` | Creates or checks the `<application>-<environment>` namespace. |
-| `POST /v1/applications/{application}/environments/{environment}/key` | Creates or returns the Application public key. |
-| `POST /v1/namespaces/{namespace}/applications/{name}/secrets/decrypt` | Decrypts an uploaded encrypted YAML file. |
-| `GET /v1/namespaces/{namespace}/applications/{name}/logs` | Queries workload or build logs from Loki. |
+```yaml
+apiVersion: kalp.io/v1alpha1
+kind: ApplicationKey
+metadata:
+  name: payments-production
+spec:
+  application: payments
+  environment: production
+```
+
+The controller derives the namespace `<application>-<environment>` and the Secret `<application>-sops-key`. It creates the namespace with Kalp labels, creates the age key pair when missing, and returns the existing public key when the Secret already exists.
+
+The controller sets `status.namespace`, `status.secretName`, `status.publicKey`, and the `Ready` condition. Deleting `ApplicationKey` does not delete the namespace or the key Secret. Deleting the namespace deletes the Secret.
+
+## Logs
+
+Fluent Bit collects container logs and sends them to Loki. The CLI queries Loki through the Kubernetes API service proxy:
+
+```text
+GET /api/v1/namespaces/logging/services/http:loki:3100/proxy/loki/api/v1/query_range
+```
+
+The Kubernetes API server authenticates the caller and checks `services/proxy` permission in the `logging` namespace. The CLI resolves the application and its build hash through Kubernetes, builds the LogQL query, and prints JSON lines.
 
 ## Ownership
 

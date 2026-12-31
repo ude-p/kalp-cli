@@ -12,17 +12,19 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ude-p/kalp-cli/internal/application"
+	"github.com/ude-p/kalp-cli/internal/applicationkey"
+	apiclient "github.com/ude-p/kalp-cli/internal/client"
 	"github.com/ude-p/kalp-cli/internal/project"
 	sopsenc "github.com/ude-p/kalp-cli/internal/sops"
 )
 
 type sopsOptions struct {
-	api         *apiOptions
+	kube        *kubeOptions
 	environment string
 }
 
-func newSopsCommand(apiOpts *apiOptions) *cobra.Command {
-	opts := &sopsOptions{api: apiOpts}
+func newSopsCommand(kubeOpts *kubeOptions) *cobra.Command {
+	opts := &sopsOptions{kube: kubeOpts}
 
 	cmd := &cobra.Command{
 		Use:   "sops",
@@ -34,19 +36,15 @@ func newSopsCommand(apiOpts *apiOptions) *cobra.Command {
 	return cmd
 }
 
-func (o *sopsOptions) application() (string, application.Application, error) {
+func (o *sopsOptions) application() (application.Application, error) {
 	url, err := gitRepositoryURL()
 	if err != nil {
-		return "", application.Application{}, err
+		return application.Application{}, err
 	}
-	app, err := application.New(application.Options{
+	return application.New(application.Options{
 		RepositoryURL: url,
 		Environment:   o.environment,
 	})
-	if err != nil {
-		return "", application.Application{}, err
-	}
-	return url, app, nil
 }
 
 func newSopsKeyCommand(opts *sopsOptions) *cobra.Command {
@@ -55,25 +53,15 @@ func newSopsKeyCommand(opts *sopsOptions) *cobra.Command {
 		Short: "Fetch the application encryption public key",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			url, app, err := opts.application()
+			app, err := opts.application()
 			if err != nil {
 				return err
 			}
-			if err := ensureEnvironment(cmd.Context(), opts.api, url, opts.environment); err != nil {
-				return err
-			}
-			api, err := opts.api.newBootstrapClient()
+			publicKey, err := ensureApplicationKey(cmd.Context(), opts.kube, app)
 			if err != nil {
 				return err
 			}
-			key, err := api.Key(cmd.Context(), app.Metadata.Name, app.Spec.Environment)
-			if err != nil {
-				return err
-			}
-			if strings.TrimSpace(key.PublicKey) == "" {
-				return errors.New("kalp API returned an empty public key")
-			}
-			_, err = fmt.Fprintln(cmd.OutOrStdout(), key.PublicKey)
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), publicKey)
 			return err
 		},
 	}
@@ -90,34 +78,27 @@ func newSopsEditCommand(opts *sopsOptions) *cobra.Command {
 				return errors.New("EDITOR is not set")
 			}
 
-			url, app, err := opts.application()
+			app, err := opts.application()
 			if err != nil {
 				return err
 			}
-			if err := ensureEnvironment(cmd.Context(), opts.api, url, opts.environment); err != nil {
-				return err
-			}
-
-			bootstrap, err := opts.api.newBootstrapClient()
+			publicKey, err := ensureApplicationKey(cmd.Context(), opts.kube, app)
 			if err != nil {
 				return err
-			}
-			key, err := bootstrap.Key(cmd.Context(), app.Metadata.Name, app.Spec.Environment)
-			if err != nil {
-				return err
-			}
-			if strings.TrimSpace(key.PublicKey) == "" {
-				return errors.New("kalp API returned an empty public key")
 			}
 
 			var plaintext []byte
 			encrypted, err := os.ReadFile(project.SecretsPath)
 			if err == nil {
-				api, err := opts.api.newClient(app.Metadata.Namespace)
+				kube, err := apiclient.KubeClient(opts.kube.kubeconfig, opts.kube.context)
 				if err != nil {
 					return err
 				}
-				plaintext, err = api.DecryptSecrets(cmd.Context(), app.Metadata.Namespace, app.Metadata.Name, encrypted)
+				privateKey, err := applicationkey.PrivateKey(cmd.Context(), kube, app.Metadata.Namespace, app.Metadata.Name)
+				if err != nil {
+					return err
+				}
+				plaintext, err = sopsenc.DecryptYAML(encrypted, privateKey)
 				if err != nil {
 					return err
 				}
@@ -155,7 +136,7 @@ func newSopsEditCommand(opts *sopsOptions) *cobra.Command {
 				return nil
 			}
 
-			encrypted, err = sopsenc.EncryptYAML(updated, key.PublicKey, project.SecretsPath)
+			encrypted, err = sopsenc.EncryptYAML(updated, publicKey, project.SecretsPath)
 			if err != nil {
 				return err
 			}
