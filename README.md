@@ -75,6 +75,7 @@ kalp apply \
 
 ```sh
 kalp set api --image kalp://build --replicas 2 --port 8080
+kalp set api --route https://api.example.com:8080/auth,/payments
 kalp set workload --name api --cpu 250m --memory 256Mi
 kalp set volume --name data --size 10Gi
 kalp set config --name app --value LOG_LEVEL=info

@@ -69,7 +69,7 @@ Status fields:
 
 `kalp.yaml` is required. `secrets.enc.yaml` and `manifests/` are optional. Kalp rejects unexpected files in `.kalp/`.
 
-`kalp.yaml` defines workloads, volumes, configuration groups, and environment overrides. A workload becomes a Deployment, StatefulSet, or Job. A workload with ports also gets a Service. A workload with routes gets an Ingress.
+`kalp.yaml` defines workloads, volumes, configuration groups, and environment overrides. A workload becomes a Deployment, StatefulSet, or Job. A workload with ports also gets a Service. A workload with routes gets an Ingress with prefix paths. Routes with `tls: true` get controller-managed TLS settings and cert-manager configuration. Advanced ingress resources belong in `.kalp/manifests/`.
 
 Volumes become PersistentVolumeClaims. Kalp uses the `longhorn` storage class by default. In development mode, it uses `local-path`.
 

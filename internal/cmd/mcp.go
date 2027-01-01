@@ -21,8 +21,10 @@ type applyToolArgs struct {
 }
 
 type routeToolArgs struct {
-	Host string `json:"host" jsonschema:"route host"`
-	Port int    `json:"port" jsonschema:"route port"`
+	Host  string   `json:"host" jsonschema:"route host"`
+	Port  int      `json:"port" jsonschema:"route port"`
+	Paths []string `json:"paths,omitempty" jsonschema:"route paths, defaults to /"`
+	TLS   bool     `json:"tls,omitempty" jsonschema:"enable controller-managed TLS"`
 }
 
 type workloadToolArgs struct {
@@ -117,7 +119,12 @@ func registerMCPTools(server *mcp.Server, kubeOpts *kubeOptions) {
 		if args.Routes != nil {
 			patch.Routes = make([]project.Route, len(args.Routes))
 			for i, route := range args.Routes {
-				patch.Routes[i] = project.Route{Host: route.Host, Port: route.Port}
+				patch.Routes[i] = project.Route{
+					Host:  route.Host,
+					Port:  route.Port,
+					Paths: route.Paths,
+					TLS:   route.TLS,
+				}
 			}
 		}
 

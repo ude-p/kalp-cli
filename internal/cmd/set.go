@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -410,7 +411,7 @@ func (o *workloadOptions) addFlags(cmd *cobra.Command) {
 	flags.StringArrayVar(&o.configs, "config", nil, "ConfigMap name (repeatable)")
 	flags.StringArrayVar(&o.secrets, "secret", nil, "Secret group name (repeatable)")
 	flags.StringArrayVar(&o.mounts, "mount", nil, "volume mount NAME=PATH (repeatable)")
-	flags.StringArrayVar(&o.routes, "route", nil, "route HOST:PORT (repeatable)")
+	flags.StringArrayVar(&o.routes, "route", nil, "route HOST:PORT[/PATH[,PATH]], https:// enables TLS (repeatable)")
 	flags.StringArrayVar(&o.commands, "command", nil, "container command (repeatable)")
 	flags.StringArrayVar(&o.args, "arg", nil, "container argument (repeatable)")
 }
@@ -579,15 +580,65 @@ func parseKeyValue(raw string) (string, string, error) {
 func parseRoutes(values []string) ([]project.Route, error) {
 	routes := make([]project.Route, 0, len(values))
 	for _, raw := range values {
-		host, portText, err := net.SplitHostPort(raw)
-		if err != nil || host == "" {
-			return nil, fmt.Errorf("invalid route %q: use HOST:PORT", raw)
-		}
-		port, err := strconv.Atoi(portText)
+		route, err := parseRoute(raw)
 		if err != nil {
-			return nil, fmt.Errorf("invalid route port in %q", raw)
+			return nil, err
 		}
-		routes = append(routes, project.Route{Host: host, Port: port})
+		routes = append(routes, route)
 	}
 	return routes, nil
+}
+
+func parseRoute(raw string) (project.Route, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return project.Route{}, errors.New("route must not be empty")
+	}
+
+	hostPort := value
+	pathPart := ""
+	tls := false
+	if strings.Contains(value, "://") {
+		parsed, err := url.Parse(value)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			return project.Route{}, fmt.Errorf("invalid route %q: use [http|https]://HOST:PORT[/PATH]", raw)
+		}
+		if parsed.RawQuery != "" || parsed.Fragment != "" {
+			return project.Route{}, fmt.Errorf("invalid route %q: query and fragment are not supported", raw)
+		}
+		hostPort = parsed.Host
+		pathPart = parsed.Path
+		tls = parsed.Scheme == "https"
+	} else if i := strings.Index(value, "/"); i >= 0 {
+		hostPort = value[:i]
+		pathPart = value[i:]
+	}
+
+	host, portText, err := net.SplitHostPort(hostPort)
+	if err != nil || host == "" {
+		return project.Route{}, fmt.Errorf("invalid route %q: use HOST:PORT[/PATH]", raw)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		return project.Route{}, fmt.Errorf("invalid route port in %q", raw)
+	}
+
+	paths := []string{"/"}
+	if pathPart != "" {
+		paths = strings.Split(pathPart, ",")
+	}
+	for i, path := range paths {
+		path = strings.TrimSpace(path)
+		if path == "" || !strings.HasPrefix(path, "/") {
+			return project.Route{}, fmt.Errorf("invalid route path %q: must start with /", path)
+		}
+		paths[i] = path
+	}
+
+	return project.Route{
+		Host:  host,
+		Port:  port,
+		Paths: paths,
+		TLS:   tls,
+	}, nil
 }

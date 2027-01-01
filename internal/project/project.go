@@ -56,8 +56,10 @@ type Environment struct {
 type Config map[string]string
 
 type Route struct {
-	Host string `yaml:"host"`
-	Port int    `yaml:"port"`
+	Host  string   `yaml:"host"`
+	Port  int      `yaml:"port"`
+	Paths []string `yaml:"paths,omitempty"`
+	TLS   bool     `yaml:"tls,omitempty"`
 }
 
 func Load(path string) (*App, error) {
