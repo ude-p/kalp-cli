@@ -15,6 +15,7 @@ func Execute() error {
 
 	root.AddCommand(newSetCommand(opts))
 	root.AddCommand(newApplyCommand(opts))
+	root.AddCommand(newClusterCommand(opts))
 	root.AddCommand(newLogsCommand(opts))
 	root.AddCommand(newSopsCommand(opts))
 	root.AddCommand(newMCPCommand(opts))
