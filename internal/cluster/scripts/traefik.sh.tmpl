@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export KUBECONFIG=/etc/kubernetes/admin.conf
+
+if ! command -v helm >/dev/null 2>&1; then
+	curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+fi
+
+helm repo add traefik https://traefik.github.io/charts --force-update
+helm repo update
+helm upgrade --install traefik traefik/traefik \
+	--namespace traefik \
+	--create-namespace \
+	--wait \
+	--timeout 5m \
+	--set ingressClass.enabled=true \
+	--set ingressClass.isDefaultClass=true \
+	--set service.type=NodePort

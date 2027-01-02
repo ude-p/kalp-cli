@@ -13,6 +13,7 @@ import (
 
 	"github.com/ude-p/kalp-cli/internal/application"
 	apiclient "github.com/ude-p/kalp-cli/internal/client"
+	"github.com/ude-p/kalp-cli/internal/progress"
 	"github.com/ude-p/kalp-cli/internal/project"
 )
 
@@ -30,11 +31,12 @@ func newApplyCommand(kubeOpts *kubeOptions) *cobra.Command {
 		Short: "Apply the Application resource to Kubernetes",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			app, err := applyApplication(cmd.Context(), kubeOpts, opts)
+			tracker := progress.New(cmd.OutOrStdout(), 4)
+			app, err := applyApplication(cmd.Context(), kubeOpts, opts, tracker)
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Applied Application %s/%s\n", app.Metadata.Namespace, app.Metadata.Name)
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "\nApplied Application %s/%s\n", app.Metadata.Namespace, app.Metadata.Name)
 			return err
 		},
 	}
@@ -49,48 +51,67 @@ func newApplyCommand(kubeOpts *kubeOptions) *cobra.Command {
 	return cmd
 }
 
-func applyApplication(ctx context.Context, kubeOpts *kubeOptions, opts application.Options) (application.Application, error) {
+func applyApplication(ctx context.Context, kubeOpts *kubeOptions, opts application.Options, tracker *progress.Tracker) (application.Application, error) {
 	environment := strings.TrimSpace(opts.Environment)
 	if environment == "" {
 		environment = "default"
 	}
 	opts.Environment = environment
 
-	if environment != "default" {
-		app, err := project.Load(project.Path)
+	var app application.Application
+	if err := tracker.Run("Validate environment", func() error {
+		if environment == "default" {
+			return nil
+		}
+		projectApp, err := project.Load(project.Path)
 		if err != nil {
-			return application.Application{}, err
+			return err
 		}
-		if _, ok := app.Overrides[environment]; !ok {
-			return application.Application{}, fmt.Errorf("environment %q is not defined in %s", environment, project.Path)
+		if _, ok := projectApp.Overrides[environment]; !ok {
+			return fmt.Errorf("environment %q is not defined in %s", environment, project.Path)
 		}
-	}
-
-	app, err := application.New(opts)
-	if err != nil {
-		return application.Application{}, err
-	}
-	if _, err := ensureApplicationKey(ctx, kubeOpts, app); err != nil {
+		return nil
+	}); err != nil {
 		return application.Application{}, err
 	}
 
-	kube, err := apiclient.DynamicClient(kubeOpts.kubeconfig, kubeOpts.context)
-	if err != nil {
+	if err := tracker.Run("Build application", func() error {
+		var err error
+		app, err = application.New(opts)
+		return err
+	}); err != nil {
 		return application.Application{}, err
 	}
-	data, err := json.Marshal(app)
-	if err != nil {
-		return application.Application{}, fmt.Errorf("encode application: %w", err)
+
+	if err := tracker.Run("Ensure application key", func() error {
+		_, err := ensureApplicationKey(ctx, kubeOpts, app)
+		return err
+	}); err != nil {
+		return application.Application{}, err
 	}
-	force := true
-	_, err = kube.Resource(applicationResource).
-		Namespace(app.Metadata.Namespace).
-		Patch(ctx, app.Metadata.Name, types.ApplyPatchType, data, metav1.PatchOptions{
-			FieldManager: "kalp-cli",
-			Force:        &force,
-		})
-	if err != nil {
-		return application.Application{}, fmt.Errorf("apply application: %w", err)
+
+	if err := tracker.Run("Apply application", func() error {
+		kube, err := apiclient.DynamicClient(kubeOpts.kubeconfig, kubeOpts.context)
+		if err != nil {
+			return err
+		}
+		data, err := json.Marshal(app)
+		if err != nil {
+			return fmt.Errorf("encode application: %w", err)
+		}
+		force := true
+		_, err = kube.Resource(applicationResource).
+			Namespace(app.Metadata.Namespace).
+			Patch(ctx, app.Metadata.Name, types.ApplyPatchType, data, metav1.PatchOptions{
+				FieldManager: "kalp-cli",
+				Force:        &force,
+			})
+		if err != nil {
+			return fmt.Errorf("apply application: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return application.Application{}, err
 	}
 	return app, nil
 }

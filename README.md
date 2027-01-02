@@ -52,6 +52,41 @@ The CLI uses kubeconfig for all Kubernetes access. It does not require a Kalp AP
 
 ## Commands
 
+### cluster create
+
+```sh
+kalp cluster create production \
+  --host ubuntu@203.0.113.10 \
+  --ssh-key ~/.ssh/id_ed25519
+```
+
+Creates a single-node Ubuntu Kubernetes cluster over SSH and installs the platform. The command:
+
+1. Prepares the host: swap, kernel modules, sysctl, containerd, open-iscsi, NFS client, and disables multipathd.
+2. Installs Kubernetes v1.38 packages and runs `kubeadm init`.
+3. Removes the single-node control-plane taint and installs Flannel.
+4. Installs Flux source and kustomize controllers.
+5. Installs Traefik and cert-manager with an internal `kalp@kalp.dev` Let's Encrypt issuer.
+6. Installs Longhorn with one replica.
+7. Installs the Kalp CRDs, RBAC, and controller.
+8. Installs Fluent Bit and Loki.
+9. Writes kubeconfig to `~/.kube/<name>.conf`.
+
+Flags:
+
+- `--host`: target Ubuntu host as `USER@HOST`.
+- `--ssh-key`: SSH private key path.
+- `--ssh-port`: SSH port, default `22`.
+- `--kubernetes-minor`: Kubernetes package repository minor version, default `v1.38`.
+
+Requirements and limits:
+
+- Ubuntu host with passwordless `sudo`.
+- Single-node clusters only.
+- Multi-node and HA support are planned.
+- Traefik is installed as a NodePort Service.
+- Use `.kalp/manifests/` for advanced ingress resources.
+
 ### apply
 
 ```sh

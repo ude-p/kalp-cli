@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export KUBECONFIG=/etc/kubernetes/admin.conf
+
+ARCH="$(uname -m)"
+case "$ARCH" in
+	x86_64) ARCH=amd64 ;;
+	aarch64|arm64) ARCH=arm64 ;;
+	*) echo "unsupported architecture: $ARCH" >&2; exit 1 ;;
+esac
+
+if ! command -v flux >/dev/null 2>&1; then
+	FLUX_VERSION=v2.10.2
+	curl -fsSL "https://github.com/fluxcd/flux2/releases/download/${FLUX_VERSION}/flux_${FLUX_VERSION#v}_linux_${ARCH}.tar.gz" | tar -xz -C /tmp flux
+	install -m 0755 /tmp/flux /usr/local/bin/flux
+	rm -f /tmp/flux
+fi
+
+flux install --components=source-controller,kustomize-controller --network-policy=false
+kubectl -n flux-system rollout status deployment/source-controller deployment/kustomize-controller --timeout=180s

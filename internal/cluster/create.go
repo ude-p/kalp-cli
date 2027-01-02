@@ -12,20 +12,20 @@ import (
 	"strconv"
 	"strings"
 	"text/template"
+
+	"github.com/ude-p/kalp-cli/internal/progress"
 )
 
 //go:embed scripts/*.sh.tmpl
 var scripts embed.FS
 
 type CreateOptions struct {
-	Name              string
-	VM                string
-	SSHKey            string
-	SSHPort           int
-	KubernetesMinor   string
-	KubeconfigPath    string
-	ControllerImage   string
-	Email             string
+	Name            string
+	Host            string
+	SSHKey          string
+	SSHPort         int
+	KubernetesMinor string
+	ControllerImage string
 }
 
 type sshTarget struct {
@@ -37,10 +37,11 @@ func Create(ctx context.Context, opts CreateOptions, stdout, stderr io.Writer) e
 	if strings.TrimSpace(opts.Name) == "" {
 		return fmt.Errorf("cluster name is required")
 	}
-	target, err := parseTarget(opts.VM)
-	if err != nil {
-		return err
+	user, host, ok := strings.Cut(strings.TrimSpace(opts.Host), "@")
+	if !ok || user == "" || host == "" {
+		return fmt.Errorf("invalid host %q: use USER@HOST", opts.Host)
 	}
+	target := sshTarget{user: user, host: host}
 	if opts.SSHPort == 0 {
 		opts.SSHPort = 22
 	}
@@ -50,9 +51,6 @@ func Create(ctx context.Context, opts CreateOptions, stdout, stderr io.Writer) e
 	if strings.TrimSpace(opts.ControllerImage) == "" {
 		opts.ControllerImage = "ghcr.io/ude-p/kalp-controller:latest"
 	}
-	if strings.TrimSpace(opts.Email) == "" {
-		opts.Email = "kalp@kalp.dev"
-	}
 
 	runner := &sshRunner{
 		target: target,
@@ -61,66 +59,80 @@ func Create(ctx context.Context, opts CreateOptions, stdout, stderr io.Writer) e
 		stderr: stderr,
 	}
 
-	prepareData := map[string]string{
-		"KubernetesMinor": opts.KubernetesMinor,
+	type stage struct {
+		name   string
+		script string
+		data   map[string]string
 	}
-	prepareScript, err := renderScript("scripts/prepare.sh.tmpl", prepareData)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(stdout, "[kalp] preparing Ubuntu host %s@%s\n", target.user, target.host)
-	if err := runner.Run(ctx, "sudo bash -s", prepareScript, stdout); err != nil {
-		return fmt.Errorf("prepare host: %w", err)
-	}
-
-	platformData := map[string]string{
-		"ControllerImage": opts.ControllerImage,
-		"Email":           opts.Email,
-	}
-	platformScript, err := renderScript("scripts/platform.sh.tmpl", platformData)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(stdout, "[kalp] installing platform components\n")
-	if err := runner.Run(ctx, "sudo bash -s", platformScript, stdout); err != nil {
-		return fmt.Errorf("install platform components: %w", err)
-	}
-
-	fmt.Fprintf(stdout, "[kalp] fetching kubeconfig\n")
-	kubeconfig, err := runner.Output(ctx, "sudo cat /etc/kubernetes/admin.conf")
-	if err != nil {
-		return fmt.Errorf("fetch kubeconfig: %w", err)
-	}
-	if len(bytes.TrimSpace(kubeconfig)) == 0 {
-		return fmt.Errorf("fetch kubeconfig: empty kubeconfig")
+	stages := []stage{
+		{
+			name:   "Prepare host",
+			script: "scripts/prepare.sh.tmpl",
+			data:   map[string]string{"KubernetesMinor": opts.KubernetesMinor},
+		},
+		{name: "Initialize Kubernetes", script: "scripts/kubernetes.sh.tmpl"},
+		{name: "Install Flux", script: "scripts/flux.sh.tmpl"},
+		{name: "Install Traefik", script: "scripts/traefik.sh.tmpl"},
+		{name: "Install cert-manager", script: "scripts/certmanager.sh.tmpl"},
+		{name: "Install Longhorn", script: "scripts/longhorn.sh.tmpl"},
+		{
+			name:   "Install Kalp",
+			script: "scripts/kalp.sh.tmpl",
+			data:   map[string]string{"ControllerImage": opts.ControllerImage},
+		},
+		{name: "Install logging", script: "scripts/logging.sh.tmpl"},
 	}
 
-	kubeconfigPath := strings.TrimSpace(opts.KubeconfigPath)
-	if kubeconfigPath == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return fmt.Errorf("resolve home directory: %w", err)
+	tracker := progress.New(stdout, len(stages)+1)
+	for _, stage := range stages {
+		if err := tracker.Run(stage.name, func() error {
+			script, err := renderScript(stage.script, stage.data)
+			if err != nil {
+				return err
+			}
+			if err := runner.Run(ctx, "sudo bash -s", script, stdout); err != nil {
+				return fmt.Errorf("%s: %w", stage.name, err)
+			}
+			return nil
+		}); err != nil {
+			return err
 		}
-		kubeconfigPath = filepath.Join(home, ".kube", "kalp-"+opts.Name+".conf")
-	}
-	if err := os.MkdirAll(filepath.Dir(kubeconfigPath), 0o700); err != nil {
-		return fmt.Errorf("create kubeconfig directory: %w", err)
-	}
-	if err := os.WriteFile(kubeconfigPath, kubeconfig, 0o600); err != nil {
-		return fmt.Errorf("write kubeconfig: %w", err)
 	}
 
-	fmt.Fprintf(stdout, "[kalp] cluster %q is ready\n", opts.Name)
-	fmt.Fprintf(stdout, "export KUBECONFIG=%s\n", kubeconfigPath)
+	var kubeconfigPath string
+	if err := tracker.Run("Write kubeconfig", func() error {
+		var err error
+		kubeconfigPath, err = writeKubeconfig(ctx, runner, opts.Name)
+		return err
+	}); err != nil {
+		return err
+	}
+
+	fmt.Fprintf(stdout, "\ncluster %q is ready\nexport KUBECONFIG=%s\n", opts.Name, kubeconfigPath)
 	return nil
 }
 
-func parseTarget(value string) (sshTarget, error) {
-	user, host, ok := strings.Cut(strings.TrimSpace(value), "@")
-	if !ok || user == "" || host == "" {
-		return sshTarget{}, fmt.Errorf("invalid VM %q: use USER@HOST", value)
+func writeKubeconfig(ctx context.Context, runner *sshRunner, name string) (string, error) {
+	kubeconfig, err := runner.Output(ctx, "sudo cat /etc/kubernetes/admin.conf")
+	if err != nil {
+		return "", fmt.Errorf("fetch kubeconfig: %w", err)
 	}
-	return sshTarget{user: user, host: host}, nil
+	if len(bytes.TrimSpace(kubeconfig)) == 0 {
+		return "", fmt.Errorf("fetch kubeconfig: empty kubeconfig")
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve home directory: %w", err)
+	}
+	kubeconfigPath := filepath.Join(home, ".kube", name+".conf")
+	if err := os.MkdirAll(filepath.Dir(kubeconfigPath), 0o700); err != nil {
+		return "", fmt.Errorf("create kubeconfig directory: %w", err)
+	}
+	if err := os.WriteFile(kubeconfigPath, kubeconfig, 0o600); err != nil {
+		return "", fmt.Errorf("write kubeconfig: %w", err)
+	}
+	return kubeconfigPath, nil
 }
 
 func renderScript(path string, data map[string]string) (string, error) {

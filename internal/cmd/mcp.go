@@ -87,7 +87,7 @@ func registerMCPTools(server *mcp.Server, kubeOpts *kubeOptions) {
 			SecretRef:     args.SecretRef,
 			Registry:      args.Registry,
 			Environment:   args.Environment,
-		})
+		}, nil)
 		if err != nil {
 			return nil, nil, err
 		}

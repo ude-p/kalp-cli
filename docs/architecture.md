@@ -164,6 +164,10 @@ GET /api/v1/namespaces/logging/services/http:loki:3100/proxy/loki/api/v1/query_r
 
 The Kubernetes API server authenticates the caller and checks `services/proxy` permission in the `logging` namespace. The CLI resolves the application and its build hash through Kubernetes, builds the LogQL query, and prints JSON lines.
 
+## Cluster creation
+
+`kalp cluster create` connects to a single Ubuntu host over SSH. It prepares the host, initializes Kubernetes with kubeadm, installs Flannel, and then installs Flux, Traefik, cert-manager, Longhorn, Kalp, Fluent Bit, and Loki. It writes kubeconfig to `~/.kube/<name>.conf` and leaves the cluster under user control.
+
 ## Ownership
 
 Kubernetes owner references establish lifecycle ownership. Server-side apply establishes field ownership.

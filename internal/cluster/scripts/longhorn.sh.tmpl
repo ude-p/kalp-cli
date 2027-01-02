@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export KUBECONFIG=/etc/kubernetes/admin.conf
+
+helm repo add longhorn https://charts.longhorn.io --force-update
+helm repo update
+helm upgrade --install longhorn longhorn/longhorn \
+	--namespace longhorn-system \
+	--create-namespace \
+	--wait \
+	--timeout 10m \
+	--set defaultSettings.defaultReplicaCount=1

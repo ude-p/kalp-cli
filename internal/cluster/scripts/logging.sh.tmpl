@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export KUBECONFIG=/etc/kubernetes/admin.conf
+
+kubectl apply -f https://raw.githubusercontent.com/ude-p/kalp/main/config/logging/namespace.yaml
+kubectl apply -f https://raw.githubusercontent.com/ude-p/kalp/main/config/logging/loki.yaml
+kubectl apply -f https://raw.githubusercontent.com/ude-p/kalp/main/config/logging/fluent-bit.yaml
+kubectl -n logging rollout status statefulset/loki --timeout=300s
+kubectl -n logging rollout status daemonset/fluent-bit --timeout=300s

@@ -2,23 +2,23 @@
 
 This file shows the high-level status of Kalp and the Kalp CLI. GitHub Milestones track the work for each release. See the [milestones](https://github.com/ude-p/kalp-cli/milestones) for active issues and progress.
 
-## Current focus: Alpha dev environment
+## Current focus: Single-node cluster setup
 
-The goal is a test environment where a developer can open the CLI repository in Codespaces, deploy a sample application, and test the CLI and controller together.
+The goal is to validate `kalp cluster create` on a single Ubuntu VM and document the installed platform components.
 
 ## Implemented
 
 ### CLI
 
 - `kalp apply` creates or updates the `Application` resource.
-- `kalp set` edits workloads, volumes, configuration groups, and environment overrides in `.kalp/kalp.yaml`.
+- `kalp set` edits workloads, volumes, configuration groups, routes, and environment overrides in `.kalp/kalp.yaml`.
+- Route configuration supports paths and controller-managed TLS.
 - `kalp sops key` prints the application public key.
 - `kalp sops edit` decrypts, edits, and re-encrypts `.kalp/secrets.enc.yaml`.
 - `kalp logs` reads workload and build logs from Loki through the Kubernetes API service proxy.
 - `kalp mcp` serves MCP tools over stdio: `apply_application`, `set_workload`, `set_volume`, and `set_config`.
+- `kalp cluster create` installs a single-node Ubuntu Kubernetes cluster with Flannel, Flux, Traefik, cert-manager, Longhorn, Kalp, Fluent Bit, and Loki.
 - The CLI creates `ApplicationKey` and `Application` resources with kubeconfig.
-- `kalp sops key` reads the public key from `ApplicationKey` status.
-- `kalp sops edit` reads the key Secret with kubeconfig and encrypts and decrypts locally.
 - The CLI uses kubeconfig for all Kubernetes access.
 
 ### Controller
@@ -43,24 +43,25 @@ The goal is a test environment where a developer can open the CLI repository in 
 
 ## In progress
 
-- End-to-end test of the Codespaces environment.
-- Sample application repository for CLI and controller tests.
-- CLI bootstrap for a new namespace with a k3d kubeconfig. The k3d kubeconfig uses a client certificate, but the initial API namespace call needs a bearer token.
+- End-to-end validation of `kalp cluster create` on a single Ubuntu VM with Lima.
 - CI smoke test for the CLI and controller with k3d.
 
 ## Planned
 
-- `kalp cluster create` to provision a Kubernetes cluster on a VM.
 - `kalp cluster install` to install Kalp on an existing cluster.
+- Multi-node worker support for `kalp cluster create`.
+- High-availability control planes for `kalp cluster create`.
 - `kalp pause` and `kalp resume` to pause and resume Git reconciliation.
 - `kalp delete workload` to delete a workload from an application.
 - Released CLI binaries and an install script.
-- Public issue templates, pull request templates, and `CODEOWNERS`.
+- Public issue templates and pull request templates.
 - Scoped RBAC for the controller in place of the dev `cluster-admin` binding.
 
 ## Known limitations
 
-- SOPS key rotation is not implemented. The key endpoint returns the existing public key.
+- `kalp cluster create` supports single-node Ubuntu clusters only.
+- Single-node clusters install Longhorn with one replica and Traefik as a NodePort Service.
+- SOPS key rotation is not implemented. `ApplicationKey` returns the existing public key.
 - A failed build does not retry on a timer. A new repository revision starts a new build.
 - The CLI currently builds from source. There is no release binary yet.
 - The development environment uses `cluster-admin` for the controller ServiceAccount. This is for the temporary dev cluster only.
